@@ -45,6 +45,11 @@ describe("expected_bindings (期待値は D1 が唯一の真実源)", () => {
     expect(await getExpectedBindings(db, "erupi-commentbot")).toEqual([]);
   });
 
+  it("registers pr-automation as a liveness-only agent (PC 常駐のPR自動マージ・5分毎ハートビートの途絶のみ監視)", async () => {
+    const db = createFakeD1();
+    expect(await getExpectedBindings(db, "pr-automation")).toEqual([]);
+  });
+
   it("seeds the four workers from the migration", async () => {
     const db = createFakeD1();
     expect(await getExpectedBindings(db, "tagtech-cron")).toEqual(CRON_EXPECTED);
@@ -157,6 +162,7 @@ describe("auditBindings (24時間申告なし = stale)", () => {
       "erupi-commentbot",
       "fuwacchi-feed",
       "notify-gw",
+      "pr-automation",
       "tagtech-automation",
       "tagtech-cron",
       "vault-intel",
@@ -175,6 +181,6 @@ describe("GET /bindings/audit", () => {
     );
     const data = (await res.json()) as { ok: boolean; drifts: Array<{ agent_id: string }> };
     expect(data.ok).toBe(false);
-    expect(data.drifts).toHaveLength(7);
+    expect(data.drifts).toHaveLength(8);
   });
 });
