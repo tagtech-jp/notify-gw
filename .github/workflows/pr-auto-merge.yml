@@ -1,0 +1,61 @@
+name: PR Auto Merge
+
+# PC常駐 PrAutoMerge (5分ポーリング) からの移行 (2026-12-16)。
+# イベント駆動 + schedule sweep で自repoのopen PRを判定し、
+# 現行条件 (prefix/draft/除外ラベル/CI全PASS/mergeable) でsquashマージする。
+# 実装: .github/scripts/pr_auto_actions.py
+# 状態 (pending_deploys/seen/halted/連続失敗) はActions cacheで永続化。
+# halt解除はcache (key prefix: pr-auto-state-) の削除で行う。
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  check_suite:
+    types: [completed]
+  schedule:
+    - cron: "19,49 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+  statuses: read
+  actions: write
+
+concurrency:
+  group: pr-auto-merge
+  cancel-in-progress: false
+
+jobs:
+  pr-auto-merge:
+    # 自ワークフロー等main上のcheck_suite完了での自己再発火ループを防ぐ。
+    # PRブランチのCI完了 (head_branch != default) のみ拾う。
+    if: github.event_name != 'check_suite' || github.event.check_suite.head_branch != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout main (trusted script)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Restore state
+        uses: actions/cache/restore@v4
+        with:
+          path: .pr-auto-state
+          key: pr-auto-state-${{ github.run_id }}
+          restore-keys: |
+            pr-auto-state-
+      - name: Evaluate and merge PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTIFY_GW_KEY: ${{ secrets.NOTIFY_GW_KEY }}
+          STATE_PATH: .pr-auto-state/state.json
+        run: python3 .github/scripts/pr_auto_actions.py
+      - name: Save state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .pr-auto-state
+          key: pr-auto-state-${{ github.run_id }}
