@@ -45,17 +45,18 @@ describe("expected_bindings (期待値は D1 が唯一の真実源)", () => {
     expect(await getExpectedBindings(db, "erupi-commentbot")).toEqual([]);
   });
 
-  it("registers pr-automation as a liveness-only agent (PC 常駐のPR自動マージ・5分毎ハートビートの途絶のみ監視)", async () => {
+  it("does not register pr-automation (2026-12-16にGitHub Actionsへ移行しPC常駐を廃止。migrations/0020で削除)", async () => {
     const db = createFakeD1();
-    expect(await getExpectedBindings(db, "pr-automation")).toEqual([]);
+    expect(await getExpectedBindings(db, "pr-automation")).toBeNull();
   });
 
-  it("seeds the four workers from the migration", async () => {
+  it("seeds the three workers from the migration", async () => {
     const db = createFakeD1();
     expect(await getExpectedBindings(db, "tagtech-cron")).toEqual(CRON_EXPECTED);
     expect(await getExpectedBindings(db, "notify-gw")).toContain("NOTIFY_DB");
     expect(await getExpectedBindings(db, "tagtech-automation")).toContain("NOTIFY_GW");
-    expect(await getExpectedBindings(db, "vault-intel")).toContain("GITHUB_TOKEN");
+    // vault-intel は Worker 削除済みのため migrations/0020 で登録を削除した
+    expect(await getExpectedBindings(db, "vault-intel")).toBeNull();
     expect(await getExpectedBindings(db, "unknown-worker")).toBeNull();
   });
 });
@@ -115,17 +116,17 @@ describe("POST /bindings/report", () => {
 
   it("keeps only the latest report per agent (cron/起動ごとの上書き)", async () => {
     const env = makeEnv();
-    await worker.fetch(report({ agent_id: "vault-intel", bindings: [] }), env);
+    await worker.fetch(report({ agent_id: "tagtech-automation", bindings: [] }), env);
     await worker.fetch(
-      report({ agent_id: "vault-intel", bindings: ["NOTIFY_GW", "NOTIFY_GW_KEY", "GITHUB_TOKEN"], version_hint: "v2" }),
+      report({ agent_id: "tagtech-automation", bindings: ["NOTIFY_GW", "NOTIFY_GW_KEY", "TAGTECH_STATE"], version_hint: "v2" }),
       env,
     );
-    const rows = await env.NOTIFY_DB.prepare("SELECT COUNT(*) c FROM binding_reports WHERE agent_id='vault-intel'")
+    const rows = await env.NOTIFY_DB.prepare("SELECT COUNT(*) c FROM binding_reports WHERE agent_id='tagtech-automation'")
       .first<{ c: number }>();
     expect(rows?.c).toBe(1);
 
     const drifts = await auditBindings(env.NOTIFY_DB, Date.now());
-    expect(drifts.find((d) => d.agent_id === "vault-intel")).toBeUndefined();
+    expect(drifts.find((d) => d.agent_id === "tagtech-automation")).toBeUndefined();
   });
 });
 
@@ -162,10 +163,8 @@ describe("auditBindings (24時間申告なし = stale)", () => {
       "erupi-commentbot",
       "fuwacchi-feed",
       "notify-gw",
-      "pr-automation",
       "tagtech-automation",
       "tagtech-cron",
-      "vault-intel",
       "vault-sync",
     ]);
     expect(drifts.every((d) => d.stale && d.reported_at === null)).toBe(true);
@@ -181,6 +180,6 @@ describe("GET /bindings/audit", () => {
     );
     const data = (await res.json()) as { ok: boolean; drifts: Array<{ agent_id: string }> };
     expect(data.ok).toBe(false);
-    expect(data.drifts).toHaveLength(8);
+    expect(data.drifts).toHaveLength(6); // pr-automation / vault-intel は migrations/0020 で登録削除済み
   });
 });
