@@ -216,7 +216,7 @@ describe("速い死活監視(15分ごとの cron)", () => {
     const env = makeEnv();
     vi.setSystemTime(Date.parse("2026-10-06T00:05:00.000Z")); // JST 10/06 09:05(日報は 10/05 分)
     // 未解消一覧は上位5件まで。ほかの見張り対象は申告済みにして、確かめたい1行だけが出るようにする
-    for (const agentId of ["notify-gw", "tagtech-automation", "tagtech-cron", "vault-intel", "vault-sync", "fuwacchi-feed"]) {
+    for (const agentId of ["notify-gw", "tagtech-automation", "tagtech-cron", "vault-sync", "fuwacchi-feed", "erupi-commentbot"]) {
       await upsertBindingReport(env.NOTIFY_DB, {
         agentId, bindings: [], missing: [], reportedAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
       });
